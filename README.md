@@ -14,8 +14,7 @@ GitHub Releases 页面，本仓库不二次分发、不镜像、不重新打包�
 
 | Pack / 可观测包 | Collector / 采集器 | Official repository / 官方仓库 | Official releases / 官方下载 | Version referenced by MOTOC CloudOps / 产品参照版本 |
 |---|---|---|---|---|
-| `linux` | node_exporter | [prometheus/node_exporter](https://github.com/prometheus/node_exporter) | [Releases](https://github.com/prometheus/node_exporter/releases) | `v1.12.1` |
-| `linux-categraf` | Categraf | [flashcatcloud/categraf](https://github.com/flashcatcloud/categraf) | [Releases](https://github.com/flashcatcloud/categraf/releases) | `v0.5.18` |
+| `linux` | motoc-agent | [motocmo/motoc-agent](https://github.com/motocmo/motoc-agent) | [Releases](https://github.com/motocmo/motoc-agent/releases) | `v0.1.0` |
 | `windows` | windows_exporter | [prometheus-community/windows_exporter](https://github.com/prometheus-community/windows_exporter) | [Releases](https://github.com/prometheus-community/windows_exporter/releases) | `v0.31.9` |
 | `mysql` | mysqld_exporter | [prometheus/mysqld_exporter](https://github.com/prometheus/mysqld_exporter) | [Releases](https://github.com/prometheus/mysqld_exporter/releases) | `v0.21.0` |
 | `nvidia-dcgm` | dcgm-exporter | [NVIDIA/dcgm-exporter](https://github.com/NVIDIA/dcgm-exporter) | [Releases](https://github.com/NVIDIA/dcgm-exporter/releases) | not pinned; pack unverified |
@@ -32,49 +31,39 @@ your deployment's documentation says otherwise.
 Each exporter exposes metrics in Prometheus text format on the host, normally on loopback only.
 An OpenTelemetry Collector on the same host scrapes that endpoint, keeps only the metric names
 the host ingest accepts, adds the `ident` label that names the host, and sends OTLP over HTTPS to
-`https://<ingest-host>/ingest/otlp/v1/metrics` with a host token. Categraf can also push by remote
-write. A metric name or label outside the accepted list makes the ingest refuse the whole request,
-so filter at the collector.
+`https://<ingest-host>/ingest/otlp/v1/metrics` with a host token. motoc-agent can also push by
+Prometheus remote write. A metric name or label outside the accepted list makes the ingest refuse the
+whole request, so filter at the collector.
 
 每个采集器在主机上以 Prometheus 文本格式暴露指标，通常只监听本机回环地址。同一主机上的
 OpenTelemetry Collector 抓取该端点，只保留主机接入允许的指标名，加上标识主机的 `ident` 标签，
 再携带主机令牌通过 HTTPS 以 OTLP 发送到 `https://<接入地址>/ingest/otlp/v1/metrics`。
-Categraf 也可以通过 remote write 推送。允许列表之外的指标名或标签会让接入拒绝整个请求，
-因此请在采集端过滤。
+motoc-agent 也可以通过 Prometheus remote write 推送。允许列表之外的指标名或标签会让接入拒绝
+整个请求，因此请在采集端过滤。
 
 Keep the host token in a secret store or environment variable. Never write it into a committed file.
 
 主机令牌请放在密钥存储或环境变量中，不要写进会提交到仓库的文件。
 
-## 1. Linux - node_exporter (`linux`)
+## 1. Linux - motoc-agent (`linux`)
 
-1. Download the archive for your platform from
-   [node_exporter Releases](https://github.com/prometheus/node_exporter/releases) (referenced: `v1.12.1`).
-2. Extract it and run `./node_exporter`. The default listen address is `:9100`.
-3. Check locally: `curl -s http://127.0.0.1:9100/metrics | head`.
-4. Point the host's OpenTelemetry Collector scrape at `127.0.0.1:9100` and keep the seven
-   node-exporter names the `linux` pack reads.
+1. Download the `linux/amd64` or `linux/arm64` binary tarball from
+   [motoc-agent v0.1.0](https://github.com/motocmo/motoc-agent/releases/tag/v0.1.0), or build the
+   image from the repository Dockerfile.
+2. Extract it and run `./motoc-agent` with your host token configured through a secret store or
+   environment variable.
+3. The agent pushes OTLP/HTTP or Prometheus remote write to the host ingest; no local scrape
+   endpoint is required.
+4. Check that the host ingest accepts the request. A refused request means a metric name or label
+   is outside the accepted list.
 
-1. 从 [node_exporter Releases](https://github.com/prometheus/node_exporter/releases) 下载对应平台的压缩包（参照版本 `v1.12.1`）。
-2. 解压后运行 `./node_exporter`，默认监听 `:9100`。
-3. 本机检查：`curl -s http://127.0.0.1:9100/metrics | head`。
-4. 让主机上的 OpenTelemetry Collector 抓取 `127.0.0.1:9100`，只保留 `linux` 包读取的七个 node-exporter 指标。
+1. 从 [motoc-agent v0.1.0](https://github.com/motocmo/motoc-agent/releases/tag/v0.1.0) 下载
+   `linux/amd64` 或 `linux/arm64` 的二进制压缩包，或使用仓库中的 Dockerfile 构建镜像。
+2. 解压后运行 `./motoc-agent`，通过密钥存储或环境变量配置主机令牌。
+3. 该采集器以 OTLP/HTTP 或 Prometheus remote write 主动上报到主机接入，不需要本机抓取端点。
+4. 确认主机接入接受请求；若请求被拒绝，说明有指标名或标签在允许列表之外。
 
-## 2. Linux - Categraf (`linux-categraf`)
-
-1. Download the archive for your platform from
-   [Categraf Releases](https://github.com/flashcatcloud/categraf/releases), or use the container image
-   `flashcatcloud/categraf:v0.5.18` (referenced: `v0.5.18`).
-2. Enable the built-in `cpu`, `mem` and `disk` inputs.
-3. Send the readings with the `ident` label set to the host name. Without `ident` the host ingest
-   does not accept the points.
-
-1. 从 [Categraf Releases](https://github.com/flashcatcloud/categraf/releases) 下载对应平台的压缩包，或使用容器镜像
-   `flashcatcloud/categraf:v0.5.18`（参照版本 `v0.5.18`）。
-2. 启用内置的 `cpu`、`mem` 和 `disk` 输入。
-3. 上报时把 `ident` 标签设为主机名；缺少 `ident` 时主机接入不会接受这些数据点。
-
-## 3. Windows - windows_exporter (`windows`)
+## 2. Windows - windows_exporter (`windows`)
 
 1. Download the installer or binary from
    [windows_exporter Releases](https://github.com/prometheus-community/windows_exporter/releases).
@@ -95,7 +84,7 @@ Keep the host token in a secret store or environment variable. Never write it in
 4. 推荐方式是在 Windows 主机上运行 OpenTelemetry Collector，抓取本机回环地址上的 windows_exporter，
    并携带主机令牌以 OTLP 上报。
 
-## 4. MySQL - mysqld_exporter (`mysql`)
+## 3. MySQL - mysqld_exporter (`mysql`)
 
 1. Download the archive from [mysqld_exporter Releases](https://github.com/prometheus/mysqld_exporter/releases)
    (referenced: `v0.21.0`).
@@ -109,7 +98,7 @@ Keep the host token in a secret store or environment variable. Never write it in
 3. 在数据库主机上运行，默认监听 `:9104`。
 4. 采集端抓取时只保留 `mysql` 包读取的四个 MySQL 指标，并设置 `ident`。
 
-## 5. NVIDIA GPU - dcgm-exporter (`nvidia-dcgm`)
+## 4. NVIDIA GPU - dcgm-exporter (`nvidia-dcgm`)
 
 The `nvidia-dcgm` pack is **unverified**: no real dcgm-exporter has sent a reading to MOTOC CloudOps
 yet. Treat this section as setup guidance, not as verified support.
